@@ -1,120 +1,95 @@
-// index.js (修正版)
+"use strict";
 
-const express = require('express');
-const path = require('path');
-const helmet = require('helmet');
-const cors = require('cors');
+/**
+ * @type {HTMLFormElement}
+ */
+const form = document.getElementById("uv-form");
+/**
+ * @type {HTMLInputElement}
+ */
+const address = document.getElementById("uv-address");
+/**
+ * @type {HTMLInputElement}
+ */
+const searchEngine = document.getElementById("uv-search-engine");
+/**
+ * @type {HTMLParagraphElement}
+ */
+const error = document.getElementById("uv-error");
+/**
+ * @type {HTMLPreElement}
+ */
+const errorCode = document.getElementById("uv-error-code");
 
-const app = express();
+const input = document.querySelector("input");
 
-// セキュリティとパース
-app.use(
-  helmet({
-    contentSecurityPolicy: false,
-  })
-);
-app.use(cors());
-app.use(express.json({ limit: '256kb' }));
-app.use(express.urlencoded({ extended: true }));
+// crypts class definition
+class crypts {
+  static encode(str) {
+    return encodeURIComponent(
+      str
+        .toString()
+        .split("")
+        .map((char, ind) => (ind % 2 ? String.fromCharCode(char.charCodeAt() ^ 2) : char))
+        .join("")
+    );
+  }
 
-// 静的ファイルの提供
-const publicPath = path.join(__dirname, 'public'); // または '../public' → 構造に合わせる
-app.use(express.static(publicPath));
-
-// 動的ルート: /game/:gameName
-app.get('/game/:gameName', (req, res) => {
-  const gameName = req.params.gameName;
-  const filePath = path.join(publicPath, 'game', `${gameName}.html`);
-  res.sendFile(filePath, (err) => {
-    if (err) {
-      res.status(404).send('ゲームが見つかりません');
+  static decode(str) {
+    if (str.charAt(str.length - 1) === "/") {
+      str = str.slice(0, -1);
     }
-  });
-});
+    return decodeURIComponent(
+      str
+        .split("")
+        .map((char, ind) => (ind % 2 ? String.fromCharCode(char.charCodeAt() ^ 2) : char))
+        .join("")
+    );
+  }
+}
 
-// 動的ルート: /blog/:blogName
-app.get('/blog/:blogName', (req, res) => {
-  const blogName = req.params.blogName;
-  const filePath = path.join(publicPath, 'blog', `${blogName}.html`);
-  res.sendFile(filePath, (err) => {
-    if (err) {
-      res.status(404).send('ブログが見つかりません');
+// Search function definition
+function search(input) {
+  input = input.trim();  // Trim the input to remove any whitespace
+  // Retrieve the search engine URL template from localStorage or use default
+  const searchTemplate = 'https://google.com/search?q=%s';
+
+  try {
+    // Try to treat the input as a URL
+    return new URL(input).toString();
+  } catch (err) {
+    // The input was not a valid URL; attempt to prepend 'http://'
+    try {
+      const url = new URL(`http://${input}`);
+      if (url.hostname.includes(".")) {
+        return url.toString();
+      }
+      throw new Error('Invalid hostname');  // Force jump to the next catch block
+    } catch (err) {
+      // The input was not a valid URL - treat as a search query
+      return searchTemplate.replace("%s", encodeURIComponent(input));
     }
-  });
-});
+  }
+}
+if ('serviceWorker' in navigator) {
+  var proxySetting = 'uv';
+  let swConfig = {
+    'uv': { file: '/uv/sw.js', config: __uv$config }
+  };
 
-// その他のルートは index.html にフォールバック（SPA風）
-app.get('/', (req, res) => {
-  res.sendFile(path.join(publicPath, 'index.html'));
-});
+  let { file: swFile, config: swConfigSettings } = swConfig[proxySetting];
 
-// ポート設定
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
-
-// シグナルハンドリング
-process.on('SIGINT', () => {
-  console.log('Shutting down...');
-  process.exit(0);
-});
-
-process.on('SIGTERM', () => {
-  console.log('Shutting down...');
-  process.exit(0);
-});   
-
-// 個別のページルート
-app.get('/proxy', (req, res) => {
-  res.sendFile(path.join(publicPath, 'proxy.html'));
-});
-
-app.get('/test-proxy', (req, res) => {
-  res.sendFile(path.join(publicPath, 'test-proxy.html'));
-});
-
-app.get('/blog', (req, res) => {
-  res.sendFile(path.join(publicPath, 'blog.html'));
-});
-
-app.get('/no-history', (req, res) => {
-  res.sendFile(path.join(publicPath, 'no-history.html'));
-});
-
-app.get('/game', (req, res) => {
-  res.sendFile(path.join(publicPath, 'games.html'));
-});
-
-app.get('/music-player', (req, res) => {
-  res.sendFile(path.join(publicPath, 'music-player.html'));
-});
-
-app.get('/youtube', (req, res) => {
-  res.sendFile(path.join(publicPath, 'youtube.html'));
-});
-
-// 動的ルート: /game/:gameName
-app.get('/game/:gameName', (req, res) => {
-  const gameName = req.params.gameName;
-  const filePath = path.join(publicPath, 'game', `${gameName}.html`);
-  res.sendFile(filePath, (err) => {
-    if (err) {
-      console.error(err);
-      res.status(404).send('ゲームが見つかりません');
-    }
-  });
-});
-
-// 動的ルート: /blog/:blogName
-app.get('/blog/:blogName', (req, res) => {
-  const blogName = req.params.blogName;
-  const filePath = path.join(publicPath, 'blog', `${blogName}.html`);
-  res.sendFile(filePath, (err) => {
-    if (err) {
-      console.error(err);
-      res.status(404).send('運営が書いたブログが見つかりません');
-    }
-  });
-});
+  navigator.serviceWorker.register(swFile, { scope: swConfigSettings.prefix })
+    .then((registration) => {
+      console.log('ServiceWorker registration successful with scope: ', registration.scope);
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        
+        let encodedUrl = swConfigSettings.prefix + crypts.encode(search(address.value));
+        location.href = encodedUrl;
+      });
+    })
+    .catch((error) => {
+      console.error('ServiceWorker registration failed:', error);
+    });
+}
